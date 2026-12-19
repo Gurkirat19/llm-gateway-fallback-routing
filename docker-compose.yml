@@ -1,0 +1,86 @@
+# Gateway + Redis by default. All ports bind to localhost only: this is a
+# demo stack with documented demo keys, not an internet-facing deployment.
+# For production set APP_ENV=production plus strong TEAM_*_KEY values,
+# METRICS_TOKEN, ALLOW_SIMULATED_FAILURES=false (the app refuses to start
+# otherwise) and put it behind your own TLS reverse proxy.
+# Prometheus + Grafana are an opt-in profile:  docker compose --profile observability up
+services:
+  gateway:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      REDIS_URL: redis://redis:6379/0
+      # Real providers are opt-in via your shell / .env — never commit keys.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
+      ALLOW_SIMULATED_FAILURES: ${ALLOW_SIMULATED_FAILURES:-true}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      TEAM_PLATFORM_KEY: ${TEAM_PLATFORM_KEY:-gw-platform-demo-key}
+      TEAM_PRODUCT_KEY: ${TEAM_PRODUCT_KEY:-gw-product-demo-key}
+      TEAM_RESEARCH_KEY: ${TEAM_RESEARCH_KEY:-gw-research-demo-key}
+      TEAM_TINY_KEY: ${TEAM_TINY_KEY:-gw-tiny-demo-key}
+    volumes:
+      - gateway-data:/data
+    depends_on:
+      - redis
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    pids_limit: 128
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    profiles: ["observability"]
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      - gateway
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    profiles: ["observability"]
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      # Required: no default admin password. Set GRAFANA_ADMIN_PASSWORD in
+      # your shell/.env before using the observability profile.
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  gateway-data:
+  redis-data:
+  grafana-data:

@@ -1,0 +1,194 @@
+/* Dark adaptation layered over the Muse Ant Design Dashboard template
+   stylesheets (main.css / responsive.css, copied verbatim). Charcoal +
+   electric lime, no white backgrounds. Template structure/classes kept. */
+:root {
+  --gw-bg: #0b0e07;
+  --gw-panel: #141810;
+  --gw-panel-2: #1a1f14;
+  --gw-ink: #eef3dc;
+  --gw-muted: #9aa487;
+  --gw-lime: #c9f31d;
+  --gw-line: rgba(238, 243, 220, 0.14);
+}
+body {
+  background-color: var(--gw-bg) !important;
+  color: var(--gw-ink);
+  padding: 0;
+}
+.layout-dashboard,
+.layout-dashboard .ant-layout {
+  background: var(--gw-bg) !important;
+}
+.layout-dashboard .ant-layout-sider.sider-primary {
+  background: #0e1108 !important;
+  border-right: 1px solid var(--gw-line);
+}
+.layout-dashboard .ant-layout-sider.sider-primary hr {
+  background-color: var(--gw-line);
+}
+.layout-dashboard .ant-layout-sider.sider-primary .brand span {
+  color: var(--gw-ink);
+  font-size: 17px;
+}
+.layout-dashboard .ant-menu {
+  background: transparent !important;
+}
+.layout-dashboard .ant-layout-sider.sider-primary .ant-menu-item a,
+.layout-dashboard .ant-layout-sider.sider-primary .ant-menu-item {
+  color: var(--gw-muted) !important;
+}
+.layout-dashboard .ant-layout-sider.sider-primary .ant-menu-item .icon {
+  background: var(--gw-panel-2);
+  box-shadow: none;
+}
+.layout-dashboard .ant-layout-sider.sider-primary .ant-menu-item-selected,
+.layout-dashboard .ant-layout-sider.sider-primary .ant-menu-item:hover {
+  background: transparent !important;
+  color: var(--gw-ink) !important;
+}
+.menu-item-header {
+  color: var(--gw-muted) !important;
+}
+.aside-footer .footer-box {
+  color: #10130a;
+  border-radius: 12px;
+}
+.aside-footer .footer-box h6,
+.aside-footer .footer-box p {
+  color: #10130a;
+}
+.aside-footer .footer-box .ant-btn-primary {
+  background: #10130a;
+  border-color: #10130a;
+  color: var(--gw-lime);
+}
+.ant-layout-header {
+  background: transparent !important;
+  height: auto;
+  line-height: normal;
+  padding: 24px 24px 0;
+}
+.header-control {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.header-search {
+  max-width: 240px;
+}
+.header-bell {
+  color: var(--gw-ink);
+}
+.sidebar-toggler {
+  display: none;
+  color: var(--gw-ink);
+  font-size: 18px;
+}
+@media (max-width: 991px) {
+  .sidebar-toggler {
+    display: inline-block;
+  }
+  .header-control {
+    justify-content: flex-start;
+    margin-top: 12px;
+  }
+}
+.content-ant {
+  padding: 24px;
+}
+.ant-card,
+.criclebox {
+  background: var(--gw-panel) !important;
+  border: 1px solid var(--gw-line);
+  border-radius: 16px;
+  box-shadow: none;
+}
+.criclebox .number span,
+.lastweek {
+  color: var(--gw-muted) !important;
+}
+.criclebox .number h3,
+.ant-typography {
+  color: var(--gw-ink);
+}
+.icon-box {
+  background: var(--gw-lime) !important;
+}
+.bnb2 {
+  color: #57e6c9 !important;
+}
+.redtext {
+  color: #ff5c47 !important;
+}
+.blue {
+  color: var(--gw-lime) !important;
+  margin-left: 8px;
+}
+.ant-list-box table th {
+  color: var(--gw-muted) !important;
+  border-bottom: 1px solid var(--gw-line);
+}
+.ant-list-box table td {
+  color: var(--gw-ink);
+  border-bottom: 1px solid rgba(238, 243, 220, 0.07);
+}
+.chart-visitor-count span {
+  color: var(--gw-muted);
+}
+.ant-layout-footer {
+  background: transparent !important;
+  color: var(--gw-muted);
+  padding: 0 24px 24px;
+}
+.ant-layout-footer a {
+  color: var(--gw-lime);
+}
+.drawer-sidebar .ant-drawer-body {
+  padding: 0;
+  background: #0e1108;
+}
+.settings-drawer .ant-drawer-content {
+  background: var(--gw-panel);
+}
+.mode-note {
+  margin-top: 16px;
+  color: var(--gw-muted);
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+.apexcharts-tooltip {
+  background: var(--gw-panel-2) !important;
+  color: var(--gw-ink) !important;
+  border-color: var(--gw-line) !important;
+}
+@media (max-width: 575px) {
+  .content-ant {
+    padding: 16px 12px;
+  }
+  .ant-layout-header {
+    padding: 16px 12px 0;
+  }
+  .header-search {
+    max-width: 100%;
+    flex: 1;
+  }
+}
+.layout-dashboard .aside-footer .footer-box h6,
+.layout-dashboard .aside-footer .footer-box p {
+  color: #10130a !important;
+}
+.ant-progress-bg {
+  background: var(--gw-lime) !important;
+}
+.project-ant .ant-typography,
+.timeline-box .ant-typography {
+  color: var(--gw-ink);
+}
+.apexcharts-bar-area {
+  fill: var(--gw-lime);
+}
+body {
+  font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
