@@ -5,19 +5,28 @@ only for the seeded teams (see README).
 Production fail-closed: with APP_ENV=production the app refuses to start if
 demo team keys are still in use, simulated failures are enabled, team keys
 are weak, or /metrics has no token. Provider base URLs are validated against
-SSRF (https + official host for OpenAI/Anthropic unless explicitly opted in;
+SSRF (https + official host for Gemini/Groq/OpenAI/Anthropic unless explicitly
+opted in; Gemini/Groq endpoints are fixed in providers.py, no base-URL env;
 no userinfo/query/fragment anywhere; cloud-metadata hosts always blocked).
 """
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
-KNOWN_PROVIDERS = ("openai", "anthropic", "ollama", "mock")
+KNOWN_PROVIDERS = ("gemini", "groq", "openai", "anthropic", "ollama", "mock")
+DEFAULT_CHAIN = list(KNOWN_PROVIDERS)
 DEMO_KEYS = {"gw-platform-demo-key", "gw-product-demo-key",
              "gw-research-demo-key", "gw-tiny-demo-key"}
-_OFFICIAL_HOSTS = {"openai": "api.openai.com", "anthropic": "api.anthropic.com"}
+_OFFICIAL_HOSTS = {"gemini": "generativelanguage.googleapis.com",
+                   "groq": "api.groq.com",
+                   "openai": "api.openai.com",
+                   "anthropic": "api.anthropic.com"}
+# Model ids go into the Gemini URL path / Groq JSON body: keep them to a
+# plain identifier charset so a typo'd env cannot reshape the request.
+_MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$")
 _BLOCKED_HOSTS = {"169.254.169.254", "metadata.google.internal", "metadata"}
 
 
@@ -81,7 +90,7 @@ class Settings:
     db_path: str = "gateway.db"
     environment: str = "development"     # development | production
     provider_chain: list[str] = field(
-        default_factory=lambda: ["openai", "anthropic", "ollama", "mock"])
+        default_factory=lambda: list(DEFAULT_CHAIN))
     max_retries: int = 1                 # extra attempts per provider
     retry_base_delay_s: float = 0.05     # exponential backoff base
     provider_timeout_s: float = 30.0
@@ -94,6 +103,10 @@ class Settings:
     max_body_bytes: int = 65_536
     redis_url: str | None = None
     otel_enabled: bool = False
+    gemini_api_key: str | None = None
+    gemini_model: str = "gemini-2.0-flash"
+    groq_api_key: str | None = None
+    groq_model: str = "llama-3.3-70b-versatile"
     openai_api_key: str | None = None
     openai_model: str = "gpt-4o-mini"
     openai_base_url: str = "https://api.openai.com/v1"
@@ -134,6 +147,12 @@ class Settings:
             if origin == "*" or not origin.startswith(("http://", "https://")):
                 raise ValueError(f"CORS origin must be an explicit http(s) "
                                  f"origin, not {origin!r}")
+        for field_name in ("gemini_model", "groq_model"):
+            value = getattr(self, field_name)
+            if not isinstance(value, str) or not _MODEL_RE.match(value) \
+                    or ".." in value or "//" in value:
+                raise ValueError(f"{field_name} must be a plain model id, "
+                                 f"got {value!r}")
         self.openai_base_url = validate_provider_url(
             "openai", self.openai_base_url, self.allow_custom_provider_urls)
         self.anthropic_base_url = validate_provider_url(
@@ -167,7 +186,7 @@ class Settings:
     def from_env(cls) -> "Settings":
         env = os.getenv("APP_ENV", "development").strip().lower()
         chain = [p.strip() for p in os.getenv(
-            "PROVIDER_CHAIN", "openai,anthropic,ollama,mock").split(",") if p.strip()]
+            "PROVIDER_CHAIN", ",".join(DEFAULT_CHAIN)).split(",") if p.strip()]
         cors = [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
         return cls(
             db_path=os.getenv("GATEWAY_DB_PATH", "gateway.db"),
@@ -186,6 +205,10 @@ class Settings:
             max_body_bytes=_num("MAX_BODY_BYTES", 65_536, int),
             redis_url=os.getenv("REDIS_URL") or None,
             otel_enabled=_bool("OTEL_ENABLED", False),
+            gemini_api_key=os.getenv("GEMINI_API_KEY") or None,
+            gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.0-flash"),
+            groq_api_key=os.getenv("GROQ_API_KEY") or None,
+            groq_model=os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"),
             openai_api_key=os.getenv("OPENAI_API_KEY") or None,
             openai_model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
             openai_base_url=os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"),

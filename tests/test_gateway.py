@@ -24,10 +24,14 @@ def test_providers_endpoint_shows_circuit_state(client):
     assert r.json()["rate_limit_backend"] == "in-memory"
     by_name = {p["name"]: p for p in r.json()["providers"]}
     assert by_name["mock"]["configured"] is True
-    assert by_name["openai"]["configured"] is False  # no key in test
+    assert by_name["gemini"]["configured"] is False  # no key in test
+    assert by_name["groq"]["configured"] is False
+    assert by_name["openai"]["configured"] is False
     assert r.status_code == 200
-    names = {p["name"] for p in r.json()["providers"]}
-    assert names == {"openai", "anthropic", "ollama", "mock"}
+    names = [p["name"] for p in r.json()["providers"]]
+    assert names == ["gemini", "groq", "openai", "anthropic",
+                     "ollama", "mock"]
+    assert r.json()["chain"] == names  # default chain order
     assert all(p["circuit_breaker"]["state"] == "closed"
                for p in r.json()["providers"])
 
@@ -63,7 +67,8 @@ def test_chat_routes_to_mock_without_keys_and_accounts_cost(client):
     assert data["cost_usd"] > 0
     assert data["budget_remaining_usd"] < 5.0
     statuses = [t["status"] for t in data["trace"]]
-    assert statuses.count("skipped_not_configured") == 3
+    # gemini/groq/openai/anthropic/ollama all unconfigured in tests
+    assert statuses.count("skipped_not_configured") == 5
     assert statuses[-1] == "success"
 
 

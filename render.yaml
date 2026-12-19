@@ -1,0 +1,35 @@
+# Render Blueprint: public demo deployment of the LLM gateway.
+# APP_ENV stays "development" on purpose for this public demo: the seeded
+# demo team keys (documented in the README) let anyone try the console,
+# and per-team budgets + rate limits cap spend. Do NOT treat this as a
+# production deployment. For production, set APP_ENV=production plus
+# strong TEAM_*_KEY values, METRICS_TOKEN and
+# ALLOW_SIMULATED_FAILURES=false — the app fails closed (refuses to
+# start) while demo keys are still in use.
+# Provider keys are sync:false: Render prompts for them in the dashboard
+# and they are never stored in this repo. Gemini + Groq are the primary
+# providers; OpenAI/Anthropic are optional extras. With no keys set the
+# gateway still serves from the deterministic Mock provider.
+services:
+  - type: web
+    name: llm-gateway-fallback-routing
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHONUNBUFFERED
+        value: "1"
+      - key: APP_ENV
+        value: development
+      # Primary providers (set these two for real-model routing).
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      # Optional extra providers, used only if set.
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false

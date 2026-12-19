@@ -75,7 +75,7 @@ export default function Header({ name, mode, onMode, fallbacks, search, onSearch
         className="settings-drawer"
       >
         <Text type="secondary">
-          Simulation virtualises all four providers so failover is visible offline.
+          Simulation virtualises all six providers so failover is visible offline.
           Live API calls the real FastAPI backend with the demo team keys and
           marks unconfigured providers as skipped.
         </Text>

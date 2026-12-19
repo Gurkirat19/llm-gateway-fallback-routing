@@ -1,8 +1,8 @@
 """LLM Gateway with Fallback Routing — FastAPI entry point.
 
 Every LLM request runs through here: per-team API-key auth -> token-bucket
-rate limit -> atomic budget reservation -> provider chain (OpenAI /
-Anthropic / Ollama / Mock) with retries, circuit breakers and fallback ->
+rate limit -> atomic budget reservation -> provider chain (Gemini /
+Groq / OpenAI / Anthropic / Ollama / Mock) with retries, circuit breakers and fallback ->
 cost/latency accounting in SQLite -> Prometheus metrics. Runs with zero
 keys via the Mock provider.
 

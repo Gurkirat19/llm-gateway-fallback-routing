@@ -3,13 +3,14 @@
 > The proxy every LLM request runs through — per-team budgets, rate limits, and provider failover.
 
 A production-shaped LLM gateway built with **FastAPI (Python)**: one endpoint in front of
-OpenAI, Anthropic, Ollama and a deterministic Mock provider, with per-team API keys,
+**Gemini** and **Groq** (primary providers), plus optional OpenAI, Anthropic and
+Ollama adapters and a deterministic Mock provider, with per-team API keys,
 token-bucket rate limiting, hard USD/token budgets, retries with exponential backoff,
 per-provider circuit breakers, fallback routing, cost/latency accounting in SQLite, and
 Prometheus metrics for Grafana. It **runs and tests with zero API keys** via the Mock
 provider, and lights up real providers purely from environment variables.
 
-![Stack](https://img.shields.io/badge/FastAPI-Python-009688) ![Tests](https://img.shields.io/badge/tests-51%20passing-brightgreen) ![Docker](https://img.shields.io/badge/Docker-compose-2496ED)
+![Stack](https://img.shields.io/badge/FastAPI-Python-009688) ![Tests](https://img.shields.io/badge/tests-61%20passing-brightgreen) ![Docker](https://img.shields.io/badge/Docker-compose-2496ED)
 
 ## Why this exists
 
@@ -37,9 +38,11 @@ flowchart LR
         ROUTE --> ACCT[5 · Accounting<br/>tokens · cost · latency · trace]
     end
 
-    ROUTE -->|1st| OAI[OpenAI]
-    ROUTE -->|fallback| ANT[Anthropic]
-    ROUTE -->|fallback| OLL[Ollama · local]
+    ROUTE -->|1st| GEM[Gemini]
+    ROUTE -->|fallback| GROQ[Groq]
+    ROUTE -->|fallback| OAI[OpenAI · optional]
+    ROUTE -->|fallback| ANT[Anthropic · optional]
+    ROUTE -->|fallback| OLL[Ollama · local, if configured]
     ROUTE -->|fallback| MOCK[Mock · deterministic, offline]
 
     ACCT --> DB[(SQLite<br/>request log)]
@@ -82,14 +85,63 @@ Only SHA-256 hashes of these keys are stored; override them via env before any r
 
 ### Enabling real providers
 
-Copy `.env.example`, set any subset — the chain automatically skips unconfigured providers:
+Copy `.env.example`, set any subset — the chain automatically skips unconfigured
+providers. **Gemini and Groq are the primary providers**; OpenAI/Anthropic are optional
+extras, and Ollama only joins the chain when `OLLAMA_BASE_URL` is set:
 
 ```bash
-export OPENAI_API_KEY=sk-...            # OPENAI_MODEL=gpt-4o-mini (default)
+export GEMINI_API_KEY=...               # GEMINI_MODEL=gemini-2.0-flash (default)
+export GROQ_API_KEY=gsk_...             # GROQ_MODEL=llama-3.3-70b-versatile (default)
+# Optional extras:
+export OPENAI_API_KEY=sk-...            # OPENAI_MODEL=gpt-4o-mini
 export ANTHROPIC_API_KEY=sk-ant-...     # ANTHROPIC_MODEL=claude-sonnet-4-5
 export OLLAMA_BASE_URL=http://localhost:11434   # OLLAMA_MODEL=llama3.1
-export PROVIDER_CHAIN=openai,anthropic,ollama,mock
+export PROVIDER_CHAIN=gemini,groq,openai,anthropic,ollama,mock   # default
 ```
+
+Gemini/Groq endpoints are fixed official hosts in code
+(`generativelanguage.googleapis.com`, `api.groq.com`) — there is no base-URL env for
+them, keys travel only in auth headers (`x-goog-api-key` / `Authorization: Bearer`),
+and provider error bodies are never returned or logged. Per-provider prices in
+`app/providers.py` are **estimates for budget accounting only**, not billing truth.
+
+### Environment variables
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `GEMINI_API_KEY` | — | **Primary provider key.** Unset = Gemini skipped |
+| `GEMINI_MODEL` | `gemini-2.0-flash` | Gemini model id |
+| `GROQ_API_KEY` | — | **Secondary provider key.** Unset = Groq skipped |
+| `GROQ_MODEL` | `llama-3.3-70b-versatile` | Groq model id |
+| `OPENAI_API_KEY` / `OPENAI_MODEL` | — / `gpt-4o-mini` | Optional extra provider |
+| `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | — / `claude-sonnet-4-5` | Optional extra provider |
+| `OLLAMA_BASE_URL` / `OLLAMA_MODEL` | — / `llama3.1` | Local Ollama; only in chain if base URL set |
+| `PROVIDER_CHAIN` | `gemini,groq,openai,anthropic,ollama,mock` | Ordered fallback chain |
+| `MAX_RETRIES` / `RETRY_BASE_DELAY_S` | `1` / `0.05` | Per-provider retries + backoff base |
+| `PROVIDER_TIMEOUT_S` | `30` | Provider HTTP timeout (connect capped at 5s) |
+| `CIRCUIT_FAILURE_THRESHOLD` / `CIRCUIT_RESET_TIMEOUT_S` | `3` / `30` | Circuit breaker tuning |
+| `ALLOW_SIMULATED_FAILURES` | `true` (dev) | Demo `simulate_failure` toggle; forced off in prod |
+| `GATEWAY_DB_PATH` | `gateway.db` | SQLite path (`/data/gateway.db` in Docker) |
+| `REDIS_URL` | — | Optional shared token bucket; unset = in-memory |
+| `OTEL_ENABLED` | `false` | OpenTelemetry spans if the SDK is installed |
+| `TEAM_PLATFORM_KEY` etc. | documented demo keys | Override seeded team keys before real use |
+| `APP_ENV` | `development` | `production` fails closed on demo state (below) |
+| `METRICS_TOKEN` | — | Gates `/metrics`; required (20+ chars) in production |
+| `CORS_ORIGINS` | empty = CORS off | Explicit origin allowlist, never `*` |
+| `ALLOW_CUSTOM_PROVIDER_URLS` | `false` | Allow non-official OpenAI/Anthropic base URLs (SSRF guard) |
+| `MAX_BODY_BYTES` | `65536` | Request body cap (413 above) |
+| `PORT` | `8000` | Listen port in Docker/Render (`${PORT:-8000}`) |
+
+### Deploying on Render
+
+`render.yaml` is a Render Blueprint (Docker web service, free plan, Singapore,
+`/health` health check, auto-deploy). It prompts for `GEMINI_API_KEY` + `GROQ_API_KEY`
+(and optionally `OPENAI_API_KEY` / `ANTHROPIC_API_KEY`) as `sync: false` secrets —
+keys are never committed. `APP_ENV=development` there is deliberate for the **public
+demo**: the documented demo team keys let anyone try the console while per-team
+budgets and rate limits cap spend. It is not a production posture — for production
+set `APP_ENV=production` with strong `TEAM_*_KEY` values, `METRICS_TOKEN` and
+`ALLOW_SIMULATED_FAILURES=false`; the app refuses to start while demo keys remain.
 
 ## API
 
@@ -114,8 +166,8 @@ curl -X POST http://127.0.0.1:8000/v1/chat \
 curl -X POST http://127.0.0.1:8000/v1/chat \
   -H "X-API-Key: gw-platform-demo-key" -H "Content-Type: application/json" \
   -d '{"prompt": "route around the outage",
-       "providers": ["openai", "anthropic", "ollama", "mock"],
-       "simulate_failure": ["openai", "anthropic"]}'
+       "providers": ["gemini", "groq", "openai", "anthropic", "ollama", "mock"],
+       "simulate_failure": ["gemini", "groq"]}'
 
 # Usage + budget + rate-limit state for your team
 curl http://127.0.0.1:8000/v1/usage -H "X-API-Key: gw-platform-demo-key"
@@ -134,9 +186,10 @@ curl http://127.0.0.1:8000/metrics
   "usage": {"prompt_tokens": 9, "completion_tokens": 31, "total_tokens": 40},
   "cost_usd": 0.000071, "latency_ms": 3.2, "fallback_used": true,
   "trace": [
-    {"provider": "openai", "status": "failed", "attempt": 1, "error": "…503"},
-    {"provider": "openai", "status": "failed", "attempt": 2, "error": "…503"},
-    {"provider": "openai", "status": "exhausted", "detail": "falling back after retries"},
+    {"provider": "gemini", "status": "failed", "attempt": 1, "error": "…503"},
+    {"provider": "gemini", "status": "failed", "attempt": 2, "error": "…503"},
+    {"provider": "gemini", "status": "exhausted", "detail": "falling back after retries"},
+    {"provider": "groq", "status": "skipped_not_configured", "detail": "no API key / base URL in environment"},
     {"provider": "mock", "status": "success", "attempt": 1, "latency_ms": 0.4}
   ],
   "budget_remaining_usd": 4.999929, "rate_limit_remaining": 9.0
@@ -171,7 +224,7 @@ chart, gateway console, routing-trace Timeline, provider chain table),
 (per-team spend/token/bucket table). Header search filters providers; the
 bell badge counts fallbacks; the settings drawer holds the mode switch.
 
-- **Simulation mode** virtualises all four providers so failover is
+- **Simulation mode** virtualises all six providers so failover is
   demonstrable offline; its logic mirrors `app/gateway.py` (retries,
   circuit breaker, budgets, bucket refill).
 - **Live API mode** calls the real backend with the demo keys, syncs meters
@@ -229,12 +282,14 @@ Hardening pass with regression tests (`tests/test_hardening.py`):
   demo team keys, weak (<20 char) keys, simulated failures enabled, or no
   `METRICS_TOKEN`; API docs are disabled and `/metrics` is token-gated.
   `/health` is minimal; provider detail requires a team key.
-- **SSRF guard.** Provider base URLs must be https on the official
-  OpenAI/Anthropic host (custom proxies need `ALLOW_CUSTOM_PROVIDER_URLS=true`),
-  plain http is localhost-only, credentials/query/cloud-metadata hosts are
-  rejected, and redirects are never followed.
-- **No error leakage.** Provider error bodies and unexpected exceptions are
-  sanitised before reaching clients/traces (logged server-side, truncated);
+- **SSRF guard.** Gemini/Groq endpoints are fixed official hosts in code
+  (no base-URL env); OpenAI/Anthropic base URLs must be https on the official
+  host (custom proxies need `ALLOW_CUSTOM_PROVIDER_URLS=true`), plain http is
+  localhost-only, credentials/query/cloud-metadata hosts are rejected, model
+  ids are charset-validated, and redirects are never followed.
+- **No error leakage.** Provider error bodies are dropped entirely — never
+  returned to clients/traces and never logged (they can echo keys); only a
+  sanitised status is recorded. Unexpected exceptions are likewise sanitised;
   500s are generic with a request ID. Structured JSON logs never contain
   prompts or keys; Redis errors log only the exception type (URLs can carry
   passwords).
@@ -261,10 +316,13 @@ Hardening pass with regression tests (`tests/test_hardening.py`):
 
 ```bash
 pip install -r requirements-dev.txt
-pytest -q        # 51 tests, all offline against the Mock provider
+pytest -q        # 61 tests, all offline (Mock + mocked-httpx Gemini/Groq)
 ```
 
-Coverage: auth (missing/wrong/Bearer), deterministic mock routing, cost accounting and
+Coverage: Gemini/Groq request shape, auth headers, response/usage parsing and
+key-leak-free errors (mocked httpx), Gemini→Groq and malformed-response fallback,
+default chain order with unconfigured providers skipped, auth (missing/wrong/Bearer),
+deterministic mock routing, cost accounting and
 usage accumulation, budget `402`, token-bucket `429` + `Retry-After`, fallback rerouting
 with trace assertions, retries-before-fallback, all-providers-down `502`, circuit breaker
 open → fail-fast → half-open recovery, unknown-provider skip, and Prometheus exposition
@@ -276,7 +334,7 @@ format/counters.
 app/
   main.py        FastAPI app factory + endpoints (auth → limit → budget → route)
   gateway.py     Routing core: chain walk, retries/backoff, fallback, trace
-  providers.py   OpenAI / Anthropic / Ollama / Mock adapters + pricing table
+  providers.py   Gemini / Groq / OpenAI / Anthropic / Ollama / Mock adapters + pricing estimates
   circuit.py     Per-provider circuit breaker (closed/open/half-open)
   ratelimit.py   Token bucket: in-memory + optional Redis (Lua)
   db.py          SQLite: teams (hashed keys, budgets) + request log
@@ -287,9 +345,9 @@ frontend/             React dashboard from Muse Ant Design template (MIT)
   src/components/     template layout (Main/Sidenav/Header/Footer) + ApexCharts
   src/pages/          Home (dashboard) · Tables (providers) · Billing (budgets)
   dist/               built assets served by FastAPI (npm run build)
-tests/           pytest suite (51 tests)
+tests/           pytest suite (61 tests)
 monitoring/prometheus.yml
-Dockerfile · docker-compose.yml · .env.example
+Dockerfile · docker-compose.yml · render.yaml · .env.example
 ```
 
 ## Honest limitations
@@ -310,8 +368,9 @@ Dockerfile · docker-compose.yml · .env.example
 
 ## Resume bullets
 
-- Built an LLM gateway (FastAPI) routing chat traffic across OpenAI, Anthropic, Ollama and
-  a deterministic mock provider with ordered fallback, retries with exponential backoff,
+- Built an LLM gateway (FastAPI) routing chat traffic across Gemini, Groq, OpenAI,
+  Anthropic, Ollama and a deterministic mock provider with ordered fallback, retries
+  with exponential backoff,
   and per-provider circuit breakers — every request returns an auditable routing trace.
 - Implemented per-team API-key auth (SHA-256 hashed, constant-time compare), token-bucket
   rate limiting (in-memory + optional Redis/Lua for shared limits), and pre-spend USD/token
@@ -320,7 +379,7 @@ Dockerfile · docker-compose.yml · .env.example
   hand-rolled Prometheus metrics (`/metrics`) wired to Prometheus/Grafana via Docker Compose.
 - Shipped a React + Ant Design dashboard (built from the Creative Tim Muse template,
   adapted dark) with simulation + live modes visualising failover, budgets and rate
-  limits; verified behaviour with a 51-test offline pytest suite including security
+  limits; verified behaviour with a 61-test offline pytest suite including security
   regression tests (budget-race, SSRF config, error-leak, XSS).
 
 ## Interview talking points

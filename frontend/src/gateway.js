@@ -3,7 +3,12 @@
 // app/gateway.py (retries, circuit breaker, budgets, token bucket),
 // and the live API client. All rendering is React text nodes — provider /
 // server strings are never injected as HTML.
+// Order = default backend chain: Gemini -> Groq -> OpenAI -> Anthropic
+// -> Ollama (only if configured) -> Mock. Prices are per-1K-token
+// estimates mirroring app/providers.py, for budgeting display only.
 export const PROVIDERS = [
+  { name: "gemini", label: "Gemini", model: "gemini-2.0-flash", price: [0.0001, 0.0004], baseMs: 520 },
+  { name: "groq", label: "Groq", model: "llama-3.3-70b-versatile", price: [0.00059, 0.00079], baseMs: 380 },
   { name: "openai", label: "OpenAI", model: "gpt-4o-mini", price: [0.00015, 0.0006], baseMs: 640 },
   { name: "anthropic", label: "Anthropic", model: "claude-sonnet", price: [0.003, 0.015], baseMs: 820 },
   { name: "ollama", label: "Ollama", model: "llama3.1 · local", price: [0, 0], baseMs: 430 },
@@ -36,7 +41,7 @@ export function initialState() {
   };
 }
 
-// Simulation: virtualises all four providers so failover is visible offline.
+// Simulation: virtualises all six providers so failover is visible offline.
 export async function simulate(state, teamId, down, nokey, prompt, onTrace) {
   const t = TEAMS[teamId];
   const trace = [];
@@ -44,7 +49,7 @@ export async function simulate(state, teamId, down, nokey, prompt, onTrace) {
     return { error: 429, detail: `rate limit exceeded for ${teamId} — token bucket empty, retry after refill`, trace };
   state.bucket[teamId] -= 1;
   const pt = estTokens(prompt), maxOut = 256;
-  const first = PROVIDERS.find((p) => !nokey.has(p.name)) || PROVIDERS[3];
+  const first = PROVIDERS.find((p) => !nokey.has(p.name)) || PROVIDERS.find((p) => p.name === "mock");
   const estimate = (pt * first.price[0] + maxOut * first.price[1]) / 1000;
   if (state.spent[teamId] + estimate > t.budget || state.tokens[teamId] >= t.tokenBudget)
     return { error: 402, detail: `team budget exceeded — spent ${money(state.spent[teamId])} of $${t.budget.toFixed(2)}`, trace };

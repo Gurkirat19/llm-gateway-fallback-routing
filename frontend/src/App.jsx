@@ -8,7 +8,7 @@ import { TEAMS, initialState, simulate, liveChat, fetchProviders } from "./gatew
 export default function App() {
   const [view, setView] = useState("dashboard");
   const [mode, setMode] = useState("sim");
-  const [modeNote, setModeNote] = useState("Simulation: all four providers virtual, failover fully visible offline.");
+  const [modeNote, setModeNote] = useState("Simulation: all six providers virtual, failover fully visible offline.");
   const [team, setTeam] = useState("platform");
   const [prompt, setPrompt] = useState("Explain token buckets in one line, then route around a provider outage.");
   const [sending, setSending] = useState(false);
@@ -37,7 +37,7 @@ export default function App() {
     if (next === "sim") {
       setMode("sim");
       setNokey(new Set());
-      setModeNote("Simulation: all four providers are virtual, so failover is fully visible offline. Logic mirrors the FastAPI backend.");
+      setModeNote("Simulation: all six providers are virtual, so failover is fully visible offline. Logic mirrors the FastAPI backend.");
       return;
     }
     try {
@@ -62,7 +62,7 @@ export default function App() {
           setMode("live");
           setModeNote("Live API: served by FastAPI with real provider keys configured.");
         } else {
-          setModeNote("Simulation (backend reachable, but only Mock needs no key — simulation virtualises all four so failover is visible). Switch to Live API for the real path.");
+          setModeNote("Simulation (backend reachable, but only Mock needs no key — simulation virtualises all six so failover is visible). Switch to Live API for the real path.");
         }
       })
       .catch(() => {});
