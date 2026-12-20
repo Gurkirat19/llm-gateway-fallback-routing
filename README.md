@@ -1,5 +1,9 @@
 # LLM Gateway with Fallback Routing
 
+**🚀 Live Demo:** [https://llm-gateway-fallback-routing.onrender.com](https://llm-gateway-fallback-routing.onrender.com) · 61 tests passing
+>
+> Free-tier hosting: first load may take ~30–60s to wake. Runs in mock/local mode until the owner adds Gemini/Groq API keys in Render.
+
 > The proxy every LLM request runs through — per-team budgets, rate limits, and provider failover.
 
 A production-shaped LLM gateway built with **FastAPI (Python)**: one endpoint in front of
